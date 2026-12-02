@@ -104,8 +104,14 @@ const conValor = resultados.filter((r) => r.valor);
    Un subtítulo sin nada debajo tampoco se imprime: si el bioanalista cargó
    solo el primer bloque, el encabezado del segundo no tiene por qué salir. */
 /* Un texto y no un número: varias líneas, o largo, y sin unidad ni rango. */
-const esRedactado = (r: Resultado) =>
-  !r.unidad?.trim() && !r.referencia?.trim() && (r.valor.includes('\n') || r.valor.trim().length > 40);
+/* También una frase corta sin cifras —el frotis, «MODERADA HIPOCROMIA EN
+   SERIE ROJA»—: en la columna angosta del resultado se partía en cuatro
+   renglones. Ocupando el ancho de la fila se lee de corrido (01-12). */
+const esRedactado = (r: Resultado) => {
+  const v = r.valor.trim();
+  return !r.unidad?.trim() && !r.referencia?.trim()
+    && (v.includes('\n') || v.length > 40 || (/\s/.test(v) && !/\d/.test(v)));
+};
 
 
 const pedidos = esLab ? await examenesPedidos(caso.id) : [];
@@ -461,6 +467,45 @@ const vitales = [
          y se llevaba consigo la barra de arriba. Se desplaza dentro de esta
          caja, que es la regla de la casa para cualquier cosa ancha. -->
     <div class="lienzo">
+    <!-- ===== Portada del informe de laboratorio (01-12) =====
+         «Sí o sí» una portada: logo, la empresa con su RIF y su teléfono, el
+         paciente y la fecha. Va en los dos formatos —media hoja y hoja
+         completa— y en el que abre el paciente desde el correo, porque es el
+         mismo componente. Sale sola en su hoja: el salto va en @media print. -->
+    {esLab && (
+      <article class="hoja hoja--portada" aria-label="Portada del informe de laboratorio">
+        <header class="portada__marca">
+          <img src={marca.logo} width="132" height="132" alt={`Logo de ${marca.nombre}`} />
+          <strong>{clinica.razonSocial || marca.nombre}</strong>
+          {clinica.rif && <span class="cifra">RIF {clinica.rif}</span>}
+          <span>{clinica.direccion.calle} · {clinica.direccion.ciudad}, estado {clinica.direccion.estado}</span>
+          <span class="cifra">
+            Teléfono {clinica.contacto.whatsapp.visible}{clinica.contacto.segundo && ` · ${clinica.contacto.segundo.visible}`}
+          </span>
+        </header>
+
+        <div class="portada__titulo">
+          <span>Laboratorio clínico</span>
+          <h1>Informe de resultados</h1>
+        </div>
+
+        <dl class="portada__datos">
+          <div class="portada__paciente"><dt>Paciente</dt><dd>{caso.paciente}</dd></div>
+          <div><dt>{ROTULO[caso.tipoDoc]}</dt><dd class="cifra">{caso.cedula || '—'}</dd></div>
+          <div><dt>Fecha</dt><dd>{fechaLarga(caso.fecha)}</dd></div>
+          <div><dt>N° de examen</dt><dd class="cifra">{caso.numero}</dd></div>
+          {caso.aseguradora && <div><dt>Seguro</dt><dd>{caso.aseguradora}</dd></div>}
+        </dl>
+
+        {medias.length > 0 && (
+          <p class="portada__contiene">
+            <span>Contiene</span>
+            {medias.map((m) => m.titulo).join(' · ')}
+          </p>
+        )}
+      </article>
+    )}
+
     <!-- ===== Informe de laboratorio ===== -->
     {esLab && (
       <article class:list={['hoja', 'hoja--lab', medias.length > 0 && 'hoja--con-medias']}>
@@ -1447,6 +1492,57 @@ const vitales = [
 
       .corregido { margin-top: 8px; font-size: 8pt; font-style: italic; color: #555; text-align: right; }
 
+      /* ---------- portada del laboratorio (01-12) ---------- */
+      .hoja--portada {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12mm;
+        padding-top: 24mm;
+        padding-bottom: 24mm;
+        text-align: center;
+        border-top: 4mm solid var(--azul);
+        border-bottom: 1.5mm solid var(--rojo);
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+      .portada__marca { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; }
+      .portada__marca img { width: 44mm; height: 44mm; border-radius: 50%; margin-bottom: 4mm; object-fit: contain; }
+      .portada__marca strong { font-size: 20pt; font-weight: 800; color: var(--azul); letter-spacing: -0.01em; }
+      .portada__marca span { font-size: 10.5pt; color: var(--gris); }
+      .portada__marca span.cifra { color: var(--tinta); font-weight: 600; }
+
+      .portada__titulo { display: flex; flex-direction: column; gap: 2mm; }
+      .portada__titulo span { font-size: 10pt; font-weight: 700; color: var(--rojo); text-transform: uppercase; letter-spacing: 0.12em; }
+      .portada__titulo h1 { margin: 0; font-size: 26pt; line-height: 1.1; font-weight: 800; color: var(--azul); }
+
+      .portada__datos {
+        width: 100%;
+        max-width: 150mm;
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border: 1px solid var(--linea);
+        border-radius: 3mm;
+        overflow: hidden;
+        text-align: left;
+      }
+      .portada__datos > div { padding: 4mm 5mm; border-top: 1px solid var(--linea); }
+      .portada__datos > .portada__paciente { grid-column: 1 / -1; border-top: 0; background: #f2f4f9; }
+      .portada__datos > .portada__paciente ~ div:nth-child(odd) { border-left: 1px solid var(--linea); }
+      .portada__datos > .portada__paciente ~ div:nth-child(even) { border-left: 0; }
+      /* El último, si queda solo en su fila, ocupa la fila entera. */
+      .portada__datos > div:last-child:nth-child(even) { grid-column: 1 / -1; }
+      .portada__datos dt { font-size: 7.5pt; font-weight: 600; color: var(--gris); text-transform: uppercase; letter-spacing: 0.06em; }
+      .portada__datos dd { margin: 1mm 0 0; font-size: 12pt; font-weight: 600; color: var(--tinta); }
+      .portada__paciente dd { font-size: 17pt; font-weight: 800; color: var(--azul); }
+
+      .portada__contiene { margin: 0; max-width: 150mm; font-size: 9.5pt; color: var(--tinta); line-height: 1.5; }
+      .portada__contiene span {
+        display: block; font-size: 7.5pt; font-weight: 600; color: var(--gris);
+        text-transform: uppercase; letter-spacing: 0.06em;
+      }
+
       /* El cierre del informe de laboratorio va en el pie que se repite en
          cada hoja: la firma y el timbre del bioanalista a un lado y el QR al
          otro. «La idea es que la firma y el timbre queden en todas las hojas
@@ -1493,6 +1589,15 @@ const vitales = [
           box-shadow: none;
         }
         .hoja--recipe { break-before: page; }
+        /* La portada ocupa su hoja entera y lo demás empieza en la siguiente.
+           Alto fijo un poco menor que el útil del papel: si se pasa por un
+           milímetro, sale una hoja en blanco detrás. */
+        .hoja--portada {
+          height: calc(var(--alto-papel, 279mm) - 26mm - 3mm);
+          padding: 18mm 0 14mm;
+          break-after: page;
+          break-inside: avoid;
+        }
 
         /* Solo una de las dos hojas. La que queda sola pierde el salto de
            página de adelante: si no, sale una hoja en blanco primero. */

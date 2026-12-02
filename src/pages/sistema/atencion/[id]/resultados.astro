@@ -216,11 +216,18 @@ for (const p of pedidos) {
     continue;
   }
   /* Con hoja, la hoja manda —con sus subtítulos y la unidad y el rango de
-     cada fila—, pero sin los renglones que recepción quitó. */
+     cada fila—, pero sin los renglones que recepción quitó.
+
+     SOLO sin esos. Antes quedaban únicamente los que eran componentes del
+     perfil, y un renglón que se le agregó a la hoja después —los BASÓFILOS
+     y el FROTIS de la hematología (01-12)— no es componente de nadie: nadie
+     lo quitó y desaparecía igual de todas las órdenes. */
   const mismo = (t: string) => t.trim().toUpperCase();
-  const losQueQuedan = new Set(suyos.map((c) => mismo(c.nombre)));
+  const losQueSeQuitaron = new Set(
+    (deCadaPerfil.get(p.servicioId!) ?? []).filter((c) => !quedaron?.has(c.id)).map((c) => mismo(c.nombre)),
+  );
   const hoja = hojaEntera && quedaron
-    ? hojaEntera.filter((a) => a.tipo === 'titulo' || losQueQuedan.has(mismo(a.analito)))
+    ? hojaEntera.filter((a) => a.tipo === 'titulo' || !losQueSeQuitaron.has(mismo(a.analito)))
     : hojaEntera;
   if (!hoja) {
     if (!puestos.has(p.nombre)) {

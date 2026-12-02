@@ -138,6 +138,9 @@ test('un ítem con hoja trae los renglones de su hoja y se le quita uno', async 
     const renglones = await sql`
       SELECT btrim(analito) AS analito, min(orden) AS orden FROM plantilla_examen
        WHERE examen = 'HEMA' AND tipo = 'analito' AND btrim(analito) <> ''
+         -- Como en producción: el frotis se le agregó a la hoja después y
+         -- no es componente del ítem (01-12).
+         AND btrim(analito) <> 'FROTIS DE SANGRE PERIFERICA'
        GROUP BY btrim(analito) ORDER BY min(orden)`;
     for (const r of renglones) {
       let [c] = await sql`SELECT id FROM servicio WHERE categoria = 'laboratorio' AND upper(nombre) = upper(${r.analito})`;
@@ -176,6 +179,10 @@ test('un ítem con hoja trae los renglones de su hoja y se le quita uno', async 
     expect(nombres).toContain('HEMOGLOBINA');
     expect(nombres).toContain('LEUCOCITOS');
     expect(nombres).not.toContain('PLAQUETAS');
+    /* Un renglón de la hoja que no es componente nadie lo quitó: sale. Antes
+       solo salían los componentes, y el frotis y los basófilos desaparecían
+       de todas las hematologías reales. */
+    expect(nombres.at(-1)).toBe('FROTIS DE SANGRE PERIFERICA');
   } finally {
     await borrarPacientes(cedula);
     await conBase(async (sql) => {

@@ -510,7 +510,8 @@ test('las plantillas entraron, y los rangos que entraron son los de su hoja', as
       FROM plantilla_examen`);
   expect(n.examenes).toBe(37);
   // 219: la gota gruesa ganó su renglón NOTA en 023-respuestas-laboratorio.sql.
-  expect(n.analitos).toBe(219);
+  // 220: la hematología ganó el FROTIS en 035-frotis.sql (01-12).
+  expect(n.analitos).toBe(220);
   /* 74 vienen en blanco a propósito: su hoja no los trae en ninguna
      columna de esa fila, y deducirlos ponía el rango de un examen al lado
      del resultado de otro. Ver 013-plantillas.sql y 015-unidades.sql: el
@@ -600,6 +601,8 @@ test('las plantillas entraron, y los rangos que entraron son los de su hoja', as
   expect(hema.map((f) => f.analito)).toEqual([
     'HEMOGLOBINA', 'HEMATOCRITO', 'VCM', 'HCM', 'CHCM', 'ERITROCITOS',
     'PLAQUETAS', 'LEUCOCITOS', 'SEGMENTADOS', 'LINFOCITOS', 'EOSINOFILOS', 'MONOCITOS',
+    // Y el frotis al final, «siempre se reporta» (035-frotis.sql, 01-12).
+    'FROTIS DE SANGRE PERIFERICA',
   ]);
 
   /* Orina y heces SÍ están —las trae 021-orina-heces.sql, de las listas con
@@ -840,17 +843,18 @@ test('administración carga los exámenes del archivo de una vez', async ({ page
   await entrar(page, 'administracion');
   await page.goto('/sistema/servicios');
 
-  await expect(page.locator('.lab')).toContainText('130 exámenes');
+  await expect(page.locator('.lab')).toContainText('131 exámenes');
   await page.getByRole('button', { name: /Cargar los exámenes y los perfiles/ }).click();
-  await expect(page.locator('.msj--bien')).toContainText('130 exámenes, todos sin precio');
+  await expect(page.locator('.msj--bien')).toContainText('131 exámenes, todos sin precio');
 
   const [n] = await conBase((sql) => sql`
     SELECT COUNT(*)::int AS n FROM servicio WHERE categoria = 'laboratorio'`);
-  expect(n.n).toBe(130);
+  // 131 desde que la hematología trae el frotis (035-frotis.sql, 01-12).
+  expect(n.n).toBe(131);
 
   /* Entran en cero: no tenemos sus precios y uno inventado termina cobrado.
      La pantalla lo dice en la cara. */
-  await expect(page.locator('.aviso-precio')).toContainText('130 servicios sin precio');
+  await expect(page.locator('.aviso-precio')).toContainText('131 servicios sin precio');
 
   // Correrlo otra vez no duplica nada.
   await page.goto('/sistema/servicios');
@@ -1288,6 +1292,8 @@ test('la orden de Hematología Completa abre con los renglones de su hoja', asyn
     EXAMEN_HOJA,
     'HEMOGLOBINA', 'HEMATOCRITO', 'VCM', 'HCM', 'CHCM', 'ERITROCITOS',
     'PLAQUETAS', 'LEUCOCITOS', 'SEGMENTADOS', 'LINFOCITOS', 'EOSINOFILOS', 'MONOCITOS',
+    // Y el frotis al final, «siempre se reporta» (035-frotis.sql, 01-12).
+    'FROTIS DE SANGRE PERIFERICA',
   ]);
 
   /* Y con la unidad y el rango ya puestos, que es el cruce con la plantilla:
