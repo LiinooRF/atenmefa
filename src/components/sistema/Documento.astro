@@ -473,7 +473,8 @@ const vitales = [
          completa— y en el que abre el paciente desde el correo, porque es el
          mismo componente. Sale sola en su hoja: el salto va en @media print. -->
     {esLab && (
-      <article class="hoja hoja--portada" aria-label="Portada del informe de laboratorio">
+      <article class:list={['hoja', 'hoja--portada', medias.length > 0 && 'hoja--con-medias']}
+               aria-label="Portada del informe de laboratorio">
         <header class="portada__marca">
           <img src={marca.logo} width="132" height="132" alt={`Logo de ${marca.nombre}`} />
           <strong>{clinica.razonSocial || marca.nombre}</strong>
@@ -712,8 +713,40 @@ const vitales = [
     <!-- ===== Informe de laboratorio en medias hojas (por defecto) ===== -->
     {esLab && medias.length > 0 && (
       <article class="hoja hoja--medias" aria-label="Informe de laboratorio, un examen por media hoja">
+        {/* La portada, como un corte más (02-12): «cuando salen a mitad de
+            la hoja no me sirve una portada a tamaño completo». Va en la
+            mitad de arriba de la primera hoja y el primer examen abajo. La
+            de hoja entera queda para el formato «Hoja completa». */}
+        <section class="media media--arriba media--portada" aria-label="Portada">
+          <header class="mportada__marca">
+            <img src={marca.logo} width="96" height="96" alt={`Logo de ${marca.nombre}`} />
+            <div>
+              <strong>{clinica.razonSocial || marca.nombre}</strong>
+              {clinica.rif && <span class="cifra">RIF {clinica.rif}</span>}
+              <span>{clinica.direccion.calle} · {clinica.direccion.ciudad}, estado {clinica.direccion.estado}</span>
+              <span class="cifra">
+                Teléfono {clinica.contacto.whatsapp.visible}{clinica.contacto.segundo && ` · ${clinica.contacto.segundo.visible}`}
+              </span>
+            </div>
+          </header>
+          <div class="mportada__titulo">
+            <span>Laboratorio clínico</span>
+            <h1>Informe de resultados</h1>
+          </div>
+          <dl class="portada__datos mportada__datos">
+            <div class="portada__paciente"><dt>Paciente</dt><dd>{caso.paciente}</dd></div>
+            <div><dt>{ROTULO[caso.tipoDoc]}</dt><dd class="cifra">{caso.cedula || '—'}</dd></div>
+            <div><dt>Fecha</dt><dd>{fechaLarga(caso.fecha)}</dd></div>
+            <div><dt>N° de examen</dt><dd class="cifra">{caso.numero}</dd></div>
+            {caso.aseguradora && <div><dt>Seguro</dt><dd>{caso.aseguradora}</dd></div>}
+          </dl>
+          <p class="portada__contiene">
+            <span>Contiene</span>
+            {medias.map((m) => m.titulo).join(' · ')}
+          </p>
+        </section>
         {medias.map((m, i) => (
-          <section class:list={['media', i % 2 === 0 && 'media--arriba']} data-media={i}>
+          <section class:list={['media', i % 2 === 1 && 'media--arriba']} data-media={i}>
             <header class="media__enc">
               <img src={marca.logo} width="34" height="34" alt="" />
               <div class="media__marca">
@@ -1465,7 +1498,10 @@ const vitales = [
       .media__cuerpo--dos { grid-template-columns: 1fr 1fr; }
       .media__tabla { width: 100%; border-collapse: collapse; }
       .media__tabla th { text-align: left; font-size: 6.5pt; font-weight: 600; text-transform: uppercase; color: var(--gris); padding: 1px 4px; border-bottom: 1px solid var(--tinta); }
-      .media__tabla td { font-size: 8.5pt; padding: 1.5px 4px; border-bottom: 1px solid #edf0f5; }
+      /* Interlineado 1,25 y no el 1,4 del cuerpo: una hematología con el
+         frotis son catorce renglones y tienen que entrar en media hoja
+         junto con la portada o con otro examen (02-12). */
+      .media__tabla td { font-size: 8.5pt; line-height: 1.25; padding: 1.5px 4px; border-bottom: 1px solid #edf0f5; }
       .media__tabla td:nth-child(2) { width: 22%; }
       .media__tabla td:nth-child(3) { width: 13%; }
       .media__tabla td:nth-child(4) { width: 30%; }
@@ -1475,7 +1511,14 @@ const vitales = [
       .media__qr { display: flex; align-items: center; gap: 6px; font-size: 6.5pt; color: var(--gris); line-height: 1.3; }
       .media__qr-img { flex: none; width: 13mm; height: 13mm; }
       .media__qr-img svg { width: 100%; height: 100%; display: block; }
-      .media__firma { width: 62mm; }
+      .media__firma { width: 62mm; position: relative; }
+      /* El sello al costado de la firma, montado sobre la línea como queda
+         el sello húmedo, y no debajo: debajo se comía 30 mm y la hematología
+         ya no cabía en media hoja (02-12). */
+      .media__firma .sello__imagen {
+        position: absolute; right: 100%; bottom: -3mm;
+        max-width: 22mm; max-height: 22mm; margin: 0 -4mm 0 0;
+      }
       .media__firma span { font-size: 8.5pt; padding-bottom: 1px; }
       .media__firma small { font-size: 7pt; padding-bottom: 2px; }
       .media__firma em { font-size: 7pt; padding-top: 2px; }
@@ -1536,6 +1579,27 @@ const vitales = [
       .portada__datos dt { font-size: 7.5pt; font-weight: 600; color: var(--gris); text-transform: uppercase; letter-spacing: 0.06em; }
       .portada__datos dd { margin: 1mm 0 0; font-size: 12pt; font-weight: 600; color: var(--tinta); }
       .portada__paciente dd { font-size: 17pt; font-weight: 800; color: var(--azul); }
+
+      /* Con medias hojas, la portada de hoja entera solo en «Hoja completa».
+         Va con las dos clases porque .hoja--portada (display: flex) está
+         después de .hoja--con-medias y le ganaba. */
+      .hoja--portada.hoja--con-medias { display: none; }
+      body[data-formato='completa'] .hoja--portada.hoja--con-medias { display: flex; }
+
+      /* La portada en media hoja: lo mismo, apretado en la mitad de arriba. */
+      .media--portada { align-items: center; justify-content: space-evenly; text-align: center; gap: 3mm; }
+      .mportada__marca { display: flex; align-items: center; gap: 6mm; text-align: left; }
+      .mportada__marca img { width: 26mm; height: 26mm; border-radius: 50%; object-fit: contain; }
+      .mportada__marca div { display: flex; flex-direction: column; gap: 0.5mm; }
+      .mportada__marca strong { font-size: 15pt; font-weight: 800; color: var(--azul); }
+      .mportada__marca span { font-size: 8.5pt; color: var(--gris); }
+      .mportada__marca span.cifra { color: var(--tinta); font-weight: 600; }
+      .mportada__titulo span { display: block; font-size: 8pt; font-weight: 700; color: var(--rojo); text-transform: uppercase; letter-spacing: 0.12em; }
+      .mportada__titulo h1 { margin: 1mm 0 0; font-size: 18pt; line-height: 1.1; font-weight: 800; color: var(--azul); }
+      .mportada__datos > div { padding: 2mm 4mm; }
+      .mportada__datos dd { font-size: 10.5pt; }
+      .mportada__datos .portada__paciente dd { font-size: 13pt; }
+      .media--portada .portada__contiene { font-size: 8.5pt; }
 
       .portada__contiene { margin: 0; max-width: 150mm; font-size: 9.5pt; color: var(--tinta); line-height: 1.5; }
       .portada__contiene span {

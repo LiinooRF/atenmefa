@@ -112,7 +112,9 @@ test('por defecto, media hoja por examen; se eligen los cortes y se puede pedir 
   await entrar(page, 'bioanalista');
   await page.goto(`/sistema/atencion/${orden}/documento`);
 
-  const medias = page.locator('.hoja--medias .media');
+  // Los cortes de examen; el primero de la hoja es la portada (02-12).
+  await expect(page.locator('.hoja--medias .media').first()).toHaveClass(/media--portada/);
+  const medias = page.locator('.hoja--medias .media[data-media]');
   await expect(medias).toHaveCount(3);
   await expect(medias.locator('.media__titulo')).toHaveText([HEMA, ORINA, SUELTO]);
   // Cada corte vale solo: el paciente, la firma y el QR en cada uno.
@@ -121,7 +123,8 @@ test('por defecto, media hoja por examen; se eligen los cortes y se puede pedir 
     await expect(m.locator('.media__firma')).toContainText('sello y firma');
     await expect(m.locator('.media__qr svg')).toHaveCount(1);
   }
-  await expect(page.locator('.hoja--con-medias')).toBeHidden();
+  await expect(page.locator('.hoja--con-medias')).toHaveCount(2); // la hoja completa y su portada
+  for (const h of await page.locator('.hoja--con-medias').all()) await expect(h).toBeHidden();
 
   // Se destilda un corte y no sale.
   await page.locator('.cortes label', { hasText: ORINA }).locator('input').uncheck();
@@ -129,7 +132,7 @@ test('por defecto, media hoja por examen; se eligen los cortes y se puede pedir 
 
   // Y la hoja completa de antes, si se elige.
   await page.locator('[data-formato="completa"]').click();
-  await expect(page.locator('.hoja--con-medias')).toBeVisible();
+  await expect(page.locator('.hoja--lab')).toBeVisible();
   await expect(page.locator('.hoja--medias')).toBeHidden();
   await page.locator('[data-formato="medias"]').click();
 });
@@ -152,7 +155,7 @@ test('el paciente abre el MISMO informe desde el correo, con la cédula y el PIN
   await expect(page).toHaveURL(new RegExp(`/verificar/${orden}/informe$`));
 
   // Es el mismo documento: los mismos cortes, con firma y QR; sin nada del sistema.
-  await expect(page.locator('.hoja--medias .media')).toHaveCount(3);
+  await expect(page.locator('.hoja--medias .media[data-media]')).toHaveCount(3);
   await expect(page.locator('.media__titulo')).toHaveText([HEMA, ORINA, SUELTO]);
   await expect(page.locator('[data-formato="completa"]')).toBeVisible();
   await expect(page.getByText('Volver a la orden')).toHaveCount(0);

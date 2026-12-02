@@ -77,23 +77,48 @@ test('el informe abre con la portada: logo, empresa, RIF, teléfono, paciente y 
   await entrar(page, 'bioanalista');
   await page.goto(`/sistema/atencion/${orden}/documento`);
 
-  const portada = page.locator('.hoja--portada');
-  await expect(portada).toBeVisible();
-  await expect(portada.locator('img')).toHaveAttribute('src', /logo/);
-  await expect(portada).toContainText(clinica.razonSocial);
-  await expect(portada).toContainText(`RIF ${clinica.rif}`);
-  await expect(portada).toContainText(clinica.contacto.whatsapp.visible);
-  await expect(portada.locator('.portada__paciente dd')).toHaveText(PACIENTE);
-  await expect(portada.locator('dt', { hasText: 'Fecha' })).toBeVisible();
-  // Es la primera hoja, en los dos formatos.
-  await expect(page.locator('.lienzo > .hoja').first()).toHaveClass(/hoja--portada/);
+  const completa = async (portada: ReturnType<Page['locator']>) => {
+    await expect(portada).toBeVisible();
+    await expect(portada.locator('img')).toHaveAttribute('src', /logo/);
+    await expect(portada).toContainText(clinica.razonSocial);
+    await expect(portada).toContainText(`RIF ${clinica.rif}`);
+    await expect(portada).toContainText(clinica.contacto.whatsapp.visible);
+    await expect(portada.locator('.portada__paciente dd')).toHaveText(PACIENTE);
+    await expect(portada.locator('dt', { hasText: 'Fecha' })).toBeVisible();
+  };
+
+  /* Media hoja (por defecto): la portada es un corte más, la mitad de
+     arriba de la primera hoja, y el primer examen va abajo. La de hoja
+     entera no sale: «no me sirve una portada a tamaño completo» (02-12). */
+  const corte = page.locator('.hoja--medias > .media').first();
+  await expect(corte).toHaveClass(/media--portada/);
+  await expect(corte).toHaveClass(/media--arriba/);
+  await completa(corte);
+  await expect(page.locator('.hoja--medias > .media').nth(1)).not.toHaveClass(/media--arriba/);
+  await expect(page.locator('.hoja--portada')).toBeHidden();
+
+  // Hoja completa: la portada de hoja entera, y la de media hoja no.
+  await page.locator('[data-formato="completa"]').click();
+  await completa(page.locator('.hoja--portada'));
+  await expect(corte).toBeHidden();
+  await page.locator('[data-formato="medias"]').click();
 
   // El frotis ocupa el ancho de su fila: en la columna del número se partía.
   const fila = page.locator('.hoja--medias tr', { hasText: 'FROTIS DE SANGRE PERIFERICA' });
   await expect(fila.locator('td.valores__texto')).toHaveText(FROTIS);
 
+  /* Cada corte cabe en su media hoja: si el contenido pasa del alto mínimo,
+     el corte empuja al siguiente a otra hoja y la mitad queda en blanco.
+     Una hematología con el frotis, la firma y el sello tiene que entrar. */
+  for (const m of await page.locator('.hoja--medias > .media').all()) {
+    const [alto, tope] = await m.evaluate((el) => [el.offsetHeight, parseFloat(getComputedStyle(el).minHeight)]);
+    expect(alto).toBeLessThanOrEqual(tope + 1);
+  }
+
   await page.emulateMedia({ media: 'print' });
   const pdf = await page.pdf({ format: 'Letter', margin: { top: '13mm', bottom: '13mm', left: '14mm', right: '14mm' }, printBackground: true });
+  // La portada arriba y la hematología abajo: UNA hoja, para cortar.
+  expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
   await info.attach('informe-con-portada.pdf', { body: pdf, contentType: 'application/pdf' });
   // Para mostrarlo: INFORME_EJEMPLO=/ruta/ejemplo.pdf npx playwright test portada
   if (process.env.INFORME_EJEMPLO) writeFileSync(process.env.INFORME_EJEMPLO, pdf);
