@@ -19,6 +19,10 @@ const CEDULA = cedulaDePrueba(41, 0);
 const HEMA = 'ZP Hematología Completa';
 const PACIENTE = 'María Fernanda Rojas Ejemplo';
 const FROTIS = 'LIGERA LEUCOCITOSIS A PREDOMINIO DE NEUTROFILOS EN SERIE BLANCA';
+const FIRMA = 'data:image/svg+xml;base64,' + Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="460" height="160"><path d="M10 120 Q120 0 230 100 T450 40" stroke="navy" stroke-width="6" fill="none"/></svg>',
+).toString('base64');
+let firmaDeAntes: string | null = null;
 let orden = '';
 
 const limpiar = async () => {
@@ -30,8 +34,21 @@ test.beforeAll(async () => {
   await conBase((sql) => sql`
     INSERT INTO servicio (nombre, categoria, precio, moneda, activo, plantilla)
     VALUES (${HEMA}, 'laboratorio', 4, 'USD', true, 'HEMA')`);
+  /* El caso más alto que puede salir: los BASÓFILOS que en producción tiene
+     la hoja, y la firma escaneada del bioanalista. Sin los dos, la prueba
+     pasaba y el papel de verdad se iba a una segunda hoja (02-12). */
+  await conBase((sql) => sql`
+    INSERT INTO plantilla_examen (examen, orden, analito, unidad, referencia, tipo, opciones)
+    VALUES ('HEMA', 13, 'BASOFILOS', '%', '', 'analito', '') ON CONFLICT DO NOTHING`);
+  const [u] = await conBase((sql) => sql`SELECT firma FROM "user" WHERE email = 'laboratorio@atenmefa.local'`);
+  firmaDeAntes = u.firma;
+  await conBase((sql) => sql`UPDATE "user" SET firma = ${FIRMA} WHERE email = 'laboratorio@atenmefa.local'`);
 });
-test.afterAll(limpiar);
+test.afterAll(async () => {
+  await limpiar();
+  await conBase((sql) => sql`DELETE FROM plantilla_examen WHERE examen = 'HEMA' AND analito = 'BASOFILOS'`);
+  await conBase((sql) => sql`UPDATE "user" SET firma = ${firmaDeAntes} WHERE email = 'laboratorio@atenmefa.local'`);
+});
 
 const valorDe = (page: Page, examen: string) =>
   page.locator('#res-cuerpo tr')
@@ -66,7 +83,7 @@ test('el frotis va al final de la hematología, con la lista de Pedro', async ({
   for (const [examen, valor] of [
     ['HEMOGLOBINA', '13,8'], ['HEMATOCRITO', '41'], ['VCM', '88'], ['HCM', '29'],
     ['CHCM', '33'], ['ERITROCITOS', '4,7'], ['PLAQUETAS', '265.000'], ['LEUCOCITOS', '12.400'],
-    ['SEGMENTADOS', '72'], ['LINFOCITOS', '21'], ['EOSINOFILOS', '3'], ['MONOCITOS', '4'],
+    ['SEGMENTADOS', '72'], ['LINFOCITOS', '21'], ['EOSINOFILOS', '3'], ['MONOCITOS', '4'], ['BASOFILOS', '0'],
   ]) await valorDe(page, examen).fill(valor);
   await frotis.fill(FROTIS);
   await page.getByRole('button', { name: 'Dar por listos' }).click();
@@ -112,7 +129,7 @@ test('el informe abre con la portada: logo, empresa, RIF, teléfono, paciente y 
      Una hematología con el frotis, la firma y el sello tiene que entrar. */
   for (const m of await page.locator('.hoja--medias > .media').all()) {
     const [alto, tope] = await m.evaluate((el) => [el.offsetHeight, parseFloat(getComputedStyle(el).minHeight)]);
-    expect(alto).toBeLessThanOrEqual(tope + 1);
+    expect(alto, 'el corte no cabe en su mitad').toBeLessThanOrEqual(tope + 1);
   }
 
   await page.emulateMedia({ media: 'print' });
